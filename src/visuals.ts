@@ -1,86 +1,108 @@
-import axios from "axios";
 import { execSync } from "child_process";
-import { existsSync, mkdirSync } from "fs";
+import { writeFileSync, existsSync, mkdirSync } from "fs";
 import path from "path";
+import os from "os";
 import type { Script, StockClip } from "./types";
 
-const PEXELS_API = "https://api.pexels.com/videos/search";
-const CLIP_DIR = "/tmp/civicreel_clips";
+// Discovered via: zero search "AI image generation photorealistic"
+// FLUX1.1 Pro — $0.035/call, rated 4.7/5, verified 2026-05-27
+// Returns: body.images[0].url (hosted JPG/PNG)
+const FLUX_CAPABILITY = "fal-ai-v1-1-2efacc63";
+const FLUX_URL = "https://fal.mpp.tempo.xyz/fal-ai/flux-pro/v1.1";
 
-// Scene tags → Pexels search query mappings for better hit rates
-const TAG_QUERIES: Record<string, string> = {
-  subway_turnstile_closeup: "subway turnstile new york",
-  nyc_street_diverse_commuters: "new york city street pedestrians",
-  hand_swiping_metrocard: "subway metro card payment",
-  nyc_neighborhood_walk: "new york city neighborhood walk",
+const IMAGE_CACHE_DIR = path.join(os.tmpdir(), "civicreel_images");
+
+// Scene tag → detailed FLUX prompt for vertical 1080x1920 social video backgrounds
+const SCENE_PROMPTS: Record<string, string> = {
+  subway_turnstile_closeup:
+    "New York City subway turnstile closeup, commuter swiping MetroCard, candid street photography, warm natural lighting, shallow depth of field, vertical portrait",
+  nyc_street_diverse_commuters:
+    "Diverse New York City street scene, commuters walking on sidewalk, multicultural crowd, golden hour, cinematic vertical portrait photography",
+  hand_swiping_metrocard:
+    "Close-up of a hand swiping a blue MetroCard at NYC subway turnstile, urban life, warm bokeh background, vertical portrait",
+  nyc_neighborhood_walk:
+    "New York City neighborhood sidewalk, people of diverse backgrounds walking, residential street, warm afternoon light, vertical portrait documentary photography",
   cta_card: "", // handled by assembler overlay
-  city_walk: "city street walking",
-  people_commuting: "commuters public transport",
-  nyc_skyline: "new york skyline",
-  document_signing: "signing documents",
-  id_card: "identity card",
-  community_people: "diverse community people",
-  family_home: "family home indoor",
-  phone_call: "person phone call",
+  city_walk:
+    "Diverse people walking on a busy urban sidewalk, city life, cinematic, vertical portrait, warm light",
+  people_commuting:
+    "Commuters on public transport, diverse group of people, urban transit, documentary style, vertical portrait",
+  nyc_skyline:
+    "New York City skyline from street level, vertical portrait, golden hour, cinematic photography",
+  document_signing:
+    "Person signing important documents at a desk, close-up on hands and paper, warm indoor lighting, vertical portrait",
+  id_card:
+    "Person holding an official government ID card, close-up, clean background, vertical portrait, documentary",
+  community_people:
+    "Diverse community of people smiling together outdoors, multicultural group, warm natural light, vertical portrait",
+  family_home:
+    "Warm family scene indoors, diverse family together, natural home lighting, vertical portrait photography",
+  phone_call:
+    "Person on phone call, urban background, candid, documentary style, vertical portrait photography",
 };
 
-async function searchPexels(
-  query: string,
-  apiKey: string,
-  targetDurationSec = 5
-): Promise<string | null> {
-  if (!query) return null;
+function generateSceneImage(sceneTag: string, seed: number): string | null {
+  const prompt = SCENE_PROMPTS[sceneTag];
+  if (!prompt) return null;
 
-  try {
-    const response = await axios.get(PEXELS_API, {
-      headers: { Authorization: apiKey },
-      params: { query, per_page: 5, size: "medium", orientation: "portrait" },
-    });
-
-    const videos = response.data?.videos ?? [];
-    for (const video of videos) {
-      const files = video.video_files ?? [];
-      // Prefer HD portrait videos
-      const portrait = files.find(
-        (f: { width: number; height: number }) =>
-          f.height > f.width && f.width >= 720
-      );
-      const file = portrait ?? files[0];
-      if (file?.link) return file.link;
-    }
-  } catch (err) {
-    // Fallback to landscape search
-    try {
-      const r2 = await axios.get(PEXELS_API, {
-        headers: { Authorization: apiKey },
-        params: { query, per_page: 5 },
-      });
-      const videos = r2.data?.videos ?? [];
-      const file = videos[0]?.video_files?.[0];
-      if (file?.link) return file.link;
-    } catch {
-      // ignore
-    }
+  // Cache by scene tag to avoid regenerating per language
+  const cachePath = path.join(IMAGE_CACHE_DIR, `${sceneTag}.jpg`);
+  if (existsSync(cachePath)) {
+    process.stdout.write(`(cached) `);
+    return cachePath;
   }
 
-  return null;
-}
+  const body = {
+    seed,
+    prompt: `${prompt}. Shot on 35mm, professional photography, no text, no watermarks.`,
+    image_size: { width: 1080, height: 1920 },
+    num_images: 1,
+    guidance_scale: 3.5,
+  };
 
-async function downloadClip(url: string, destPath: string): Promise<void> {
-  execSync(`curl -fsSL "${url}" -o "${destPath}"`, { stdio: "pipe" });
+  const tmpBody = path.join(os.tmpdir(), `civicreel_flux_${Date.now()}.json`);
+  writeFileSync(tmpBody, JSON.stringify(body));
+
+  try {
+    const cmd = [
+      "zero fetch",
+      `--capability ${FLUX_CAPABILITY}`,
+      `'${FLUX_URL}'`,
+      `-d @${tmpBody}`,
+      `-H "Content-Type:application/json"`,
+      `--max-pay 0.10`,
+      `--json`,
+    ].join(" ");
+
+    const raw = execSync(cmd, {
+      encoding: "utf-8",
+      stdio: ["pipe", "pipe", "pipe"],
+      maxBuffer: 5 * 1024 * 1024,
+    });
+
+    const result = JSON.parse(raw);
+    if (!result.ok) throw new Error(`FLUX returned ${result.status}`);
+
+    const imageUrl = result.body?.images?.[0]?.url;
+    if (!imageUrl) throw new Error("No image URL in response");
+
+    // Download image
+    execSync(`curl -fsSL "${imageUrl}" -o "${cachePath}"`, { stdio: "pipe" });
+    return cachePath;
+  } catch (err) {
+    process.stderr.write(`FLUX failed for ${sceneTag}: ${String(err)}\n`);
+    return null;
+  } finally {
+    try { require("fs").unlinkSync(tmpBody); } catch {}
+  }
 }
 
 export async function fetchStockClips(
   script: Script,
-  pexelsApiKey: string | undefined,
-  outputDir: string
+  _pexelsApiKey: string | undefined,
+  _outputDir: string
 ): Promise<StockClip[]> {
-  if (!pexelsApiKey) {
-    console.error("  PEXELS_API_KEY not set — using solid background");
-    return [];
-  }
-
-  mkdirSync(CLIP_DIR, { recursive: true });
+  mkdirSync(IMAGE_CACHE_DIR, { recursive: true });
 
   const clips: StockClip[] = [];
   const beatDurations: Record<string, number> = {
@@ -91,27 +113,21 @@ export async function fetchStockClips(
     "0:17–0:20": 3,
   };
 
+  let seed = 42;
   for (const beat of script.beats) {
     if (beat.sceneTag === "cta_card") continue;
 
-    const query = TAG_QUERIES[beat.sceneTag] ?? beat.sceneTag.replace(/_/g, " ");
     const durationSec = beatDurations[beat.timeRange] ?? 4;
+    process.stdout.write(`    Generating image: ${beat.sceneTag}... `);
 
-    process.stdout.write(`    Fetching clip: ${beat.sceneTag}... `);
-    const url = await searchPexels(query, pexelsApiKey, durationSec);
-
-    if (!url) {
-      console.log("not found");
+    const imagePath = generateSceneImage(beat.sceneTag, seed++);
+    if (!imagePath) {
+      console.log("skipped");
       continue;
     }
 
-    const clipPath = path.join(CLIP_DIR, `${beat.sceneTag}.mp4`);
-    if (!existsSync(clipPath)) {
-      await downloadClip(url, clipPath);
-    }
-
     clips.push({
-      path: clipPath,
+      path: imagePath,
       sceneTag: beat.sceneTag,
       startSec: 0,
       durationSec,

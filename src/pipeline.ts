@@ -6,6 +6,7 @@ import type {
   CostEntry,
   RunSummary,
   Script,
+  StockClip,
 } from "./types";
 import { generateScript, translateScript } from "./script";
 import { generateVoiceover, reviewVoice } from "./voice";
@@ -28,7 +29,7 @@ async function processLanguage(
   idx: number,
   total: number,
   outputDir: string,
-  pexelsApiKey: string | undefined,
+  sharedClips: StockClip[],
   costEntries: CostEntry[]
 ): Promise<{ language: Language; path: string; costBefore: number; costAfter: number }> {
   const tag = `[${idx}/${total}] ${language.toUpperCase()}`;
@@ -62,13 +63,7 @@ async function processLanguage(
   const captionWords = deriveCaption(script, voicePath);
   console.log(`  ${tag}: Captions derived (${captionWords.length} words)`);
 
-  // Stock clips (only fetch once — reuse for all languages)
-  const stockClips =
-    language === "en"
-      ? await fetchStockClips(script, pexelsApiKey, outputDir)
-      : [];
-
-  // Assemble
+  // Assemble — all languages share the same scene images (generated once for EN)
   process.stdout.write(`  ${tag}: Assembling video... `);
   const outputPath = path.join(outputDir, `civicreel_${language}.mp4`);
   const audioDurationMs = captionWords.length > 0
@@ -80,13 +75,12 @@ async function processLanguage(
     captionWords,
     outputPath,
     program,
-    stockClips: language === "en" ? stockClips : [],
+    stockClips: sharedClips,
     audioDurationMs,
   });
   console.log(`done`);
   console.log(`  ${tag}: → ${outputPath}`);
 
-  // Review voice capability
   if (runId) {
     await reviewVoice(
       runId,
@@ -107,7 +101,7 @@ export async function runPipeline(options: PipelineOptions): Promise<RunSummary>
   const costEntries: CostEntry[] = [];
   const startMs = Date.now();
 
-  // Script generation (English base, ~$0.02)
+  // Script generation
   console.log(`\nGenerating script for ${program.program_name}...`);
   const englishScript = await generateScript(program, "en");
   costEntries.push({ step: "script", language: "en", costUSDC: 0.02 });
@@ -118,23 +112,30 @@ export async function runPipeline(options: PipelineOptions): Promise<RunSummary>
   }
   console.log(`----------------------\n`);
 
-  // Render initial ledger
   renderLedger(costEntries, languages);
 
-  // Process each language
+  // Generate scene images once (FLUX via Zero), reused across all language variants
+  console.log(`Generating scene images via Zero...`);
+  const sharedClips = await fetchStockClips(englishScript, pexelsApiKey, outputDir);
+  if (sharedClips.length > 0) {
+    const imageCost = sharedClips.length * 0.035;
+    costEntries.push({ step: "images (FLUX)", language: "en", costUSDC: imageCost });
+  }
+  renderLedger(costEntries, languages);
+
   const results: RunSummary["videos"] = [];
   const total = languages.length;
 
-  // English first (needed for stock footage fetch, which is reused)
+  // English first
   if (languages.includes("en")) {
     const r = await processLanguage(
-      program, "en", englishScript, 1, total, outputDir, pexelsApiKey, costEntries
+      program, "en", englishScript, 1, total, outputDir, sharedClips, costEntries
     );
     results.push({ language: r.language, path: r.path, costUSDC: r.costAfter - r.costBefore });
     renderLedger(costEntries, languages);
   }
 
-  // Other languages in parallel
+  // Other languages in parallel, reusing the same images
   const others = languages.filter((l) => l !== "en");
   if (others.length > 0) {
     const parallelResults = await Promise.all(
@@ -146,7 +147,7 @@ export async function runPipeline(options: PipelineOptions): Promise<RunSummary>
           (languages.includes("en") ? 1 : 0) + i + 1,
           total,
           outputDir,
-          pexelsApiKey,
+          sharedClips,
           costEntries
         )
       )
@@ -170,9 +171,10 @@ export async function runPipeline(options: PipelineOptions): Promise<RunSummary>
     costBreakdown: costEntries,
   };
 
-  // Write run summary
-  const summaryPath = path.join(outputDir, "run_summary.json");
-  writeFileSync(summaryPath, JSON.stringify(summary, null, 2));
+  writeFileSync(
+    path.join(outputDir, "run_summary.json"),
+    JSON.stringify(summary, null, 2)
+  );
 
   return summary;
 }

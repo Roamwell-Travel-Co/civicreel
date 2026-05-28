@@ -15,11 +15,17 @@ function tokenize(text: string): string[] {
   return text.split(/\s+/).filter(Boolean);
 }
 
+// Estimate syllables — longer/more-syllabic words take proportionally more time
+function syllableWeight(word: string): number {
+  const cleaned = word.toLowerCase().replace(/[^a-z]/g, "");
+  if (cleaned.length === 0) return 1;
+  // Count vowel groups as syllables, minimum 1
+  const syllables = (cleaned.match(/[aeiouy]+/g) ?? []).length;
+  return Math.max(1, syllables);
+}
+
 export function deriveCaption(script: Script, audioPath: string): CaptionWord[] {
   const durationMs = getAudioDurationMs(audioPath);
-
-  // Collect all words in order with their beat timing hints
-  const allWords: Array<{ word: string; beatStartMs: number; beatEndMs: number }> = [];
 
   const beatTimings: Record<string, [number, number]> = {
     "0:00–0:02": [0, 2000],
@@ -29,48 +35,32 @@ export function deriveCaption(script: Script, audioPath: string): CaptionWord[] 
     "0:17–0:20": [17000, 20000],
   };
 
-  for (const beat of script.beats) {
-    const [beatStart, beatEnd] = beatTimings[beat.timeRange] ?? [0, durationMs];
-    const words = beat.lines.flatMap(tokenize);
-    for (const word of words) {
-      allWords.push({ word, beatStartMs: beatStart, beatEndMs: beatEnd });
-    }
-  }
+  // Scale the 20-second beat markers to the actual audio duration
+  const scale = durationMs / 20000;
 
-  if (allWords.length === 0) return [];
-
-  // Scale beat timings proportionally to actual audio duration
-  const scriptDurationMs = 20000;
-  const scale = durationMs / scriptDurationMs;
-
-  // Assign each word a time slot proportional to its position within its beat
   const result: CaptionWord[] = [];
 
-  // Group words by beat
-  const beatGroups: Array<{ words: string[]; startMs: number; endMs: number }> = [];
-  let i = 0;
   for (const beat of script.beats) {
-    const [rawStart, rawEnd] = beatTimings[beat.timeRange] ?? [0, durationMs];
-    const startMs = Math.round(rawStart * scale);
-    const endMs = Math.round(rawEnd * scale);
+    const [rawStart, rawEnd] = beatTimings[beat.timeRange] ?? [0, 20000];
+    const beatStartMs = Math.round(rawStart * scale);
+    const beatEndMs = Math.round(rawEnd * scale);
     const words = beat.lines.flatMap(tokenize);
-    if (words.length > 0) {
-      beatGroups.push({ words, startMs, endMs });
-    }
-    i++;
-  }
+    if (words.length === 0) continue;
 
-  for (const group of beatGroups) {
-    const { words, startMs, endMs } = group;
-    const totalMs = endMs - startMs;
-    const msPerWord = totalMs / words.length;
+    // Total weight for this beat
+    const weights = words.map(syllableWeight);
+    const totalWeight = weights.reduce((s, w) => s + w, 0);
+    const beatMs = beatEndMs - beatStartMs;
 
+    let cursor = beatStartMs;
     words.forEach((word, idx) => {
+      const wordMs = Math.round((weights[idx] / totalWeight) * beatMs);
       result.push({
         word,
-        startMs: Math.round(startMs + idx * msPerWord),
-        endMs: Math.round(startMs + (idx + 1) * msPerWord),
+        startMs: cursor,
+        endMs: cursor + wordMs,
       });
+      cursor += wordMs;
     });
   }
 
