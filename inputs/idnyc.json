@@ -1,0 +1,27 @@
+{
+  "program_name": "IDNYC",
+  "issuing_agency": "NYC Mayor's Office of Immigrant Affairs",
+  "one_line_summary": "Free government-issued photo ID card for all NYC residents, regardless of immigration status.",
+  "benefit": {
+    "what_you_get": "Official NYC photo ID accepted by city agencies, hospitals, banks, and police; comes with free museum memberships and discounts",
+    "concrete_value": "Free ID card plus over $1,000 in first-year benefits from partner organizations",
+    "estimated_annual_savings": "Over $1,000 in first-year membership value (Met, Brooklyn Museum, and 30+ partners)"
+  },
+  "eligibility": {
+    "age": "14 and older",
+    "residency": "Must live in New York City",
+    "income": "No income requirement",
+    "income_examples": {
+      "household_of_1": "No income limit",
+      "household_of_4": "No income limit"
+    },
+    "immigration_status": "Open to all NYC residents regardless of immigration status — no SSN required",
+    "exclusions": "Must provide proof of NYC residency and identity (many document types accepted)"
+  },
+  "how_to_apply": {
+    "online": "nyc.gov/idnyc to schedule appointment",
+    "phone_help": "311"
+  },
+  "cta_url": "nyc.gov/idnyc",
+  "verified_source_url": "https://www.nyc.gov/site/idnyc/index.page"
+}

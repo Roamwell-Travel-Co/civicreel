@@ -1,0 +1,30 @@
+{
+  "name": "civicreel",
+  "version": "1.0.0",
+  "description": "Government program flyers turned into vertical short-form videos",
+  "main": "dist/index.js",
+  "bin": {
+    "civicreel": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "ts-node src/index.ts",
+    "generate": "ts-node src/index.ts generate"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.54.0",
+    "axios": "^1.7.0",
+    "chalk": "^5.3.0",
+    "cli-table3": "^0.6.3",
+    "commander": "^12.1.0",
+    "ora": "^8.0.1",
+    "prompts": "^2.4.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/prompts": "^2.4.9",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.5.0"
+  },
+  "type": "commonjs"
+}

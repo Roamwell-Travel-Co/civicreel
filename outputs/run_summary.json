@@ -1,0 +1,62 @@
+{
+  "program": "Fair Fares NYC",
+  "languages": [
+    "en",
+    "es",
+    "zh"
+  ],
+  "videos": [
+    {
+      "language": "en",
+      "path": "/Users/schiffinwiz/civicreel/outputs/civicreel_en.mp4",
+      "costUSDC": 0.009999999999999998
+    },
+    {
+      "language": "es",
+      "path": "/Users/schiffinwiz/civicreel/outputs/civicreel_es.mp4",
+      "costUSDC": 0.04000000000000001
+    },
+    {
+      "language": "zh",
+      "path": "/Users/schiffinwiz/civicreel/outputs/civicreel_zh.mp4",
+      "costUSDC": 0.04000000000000001
+    }
+  ],
+  "totalCostUSDC": 0.07,
+  "totalDurationMs": 86640,
+  "costBreakdown": [
+    {
+      "step": "script",
+      "language": "en",
+      "costUSDC": 0.02
+    },
+    {
+      "step": "voiceover",
+      "language": "en",
+      "costUSDC": 0.01,
+      "provider": "x402-gateway-production-up-railway-app-80fe4e88"
+    },
+    {
+      "step": "translation",
+      "language": "es",
+      "costUSDC": 0.01
+    },
+    {
+      "step": "voiceover",
+      "language": "es",
+      "costUSDC": 0.01,
+      "provider": "x402-gateway-production-up-railway-app-80fe4e88"
+    },
+    {
+      "step": "translation",
+      "language": "zh",
+      "costUSDC": 0.01
+    },
+    {
+      "step": "voiceover",
+      "language": "zh",
+      "costUSDC": 0.01,
+      "provider": "x402-gateway-production-up-railway-app-80fe4e88"
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "program_name": "Fair Fares NYC",
+  "issuing_agency": "NYC Human Resources Administration (HRA)",
+  "one_line_summary": "50% off subway and eligible bus fares for low-income New Yorkers.",
+  "benefit": {
+    "what_you_get": "50% discount on subway and eligible bus fares; also applies to Access-A-Ride paratransit",
+    "concrete_value": "Pays $1.45 per ride instead of $2.90",
+    "estimated_annual_savings": "About $700/year for a typical commuter (2 rides/day, 5 days/week)"
+  },
+  "eligibility": {
+    "age": "18 to 64",
+    "residency": "Must live in one of the five NYC boroughs",
+    "income": "At or below 145% of the Federal Poverty Level",
+    "income_examples": {
+      "household_of_1": "Up to about $18,072/year",
+      "household_of_4": "Up to about $37,440/year"
+    },
+    "immigration_status": "Does not matter — all NYC residents who meet the income test can apply",
+    "exclusions": "Not currently enrolled in another MTA reduced-fare program (senior, disability)"
+  },
+  "how_to_apply": {
+    "online": "nyc.gov/fairfares",
+    "phone_help": "311"
+  },
+  "cta_url": "nyc.gov/fairfares",
+  "verified_source_url": "https://access.nyc.gov/programs/fair-fares/"
+}
